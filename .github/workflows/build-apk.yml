@@ -25,12 +25,11 @@ jobs:
             echo "Extracting aether-studio-android.zip..."
             unzip -o aether-studio-android.zip -d _tmp_android
             if [ -d "_tmp_android/aether-studio-android" ]; then
-              cp -rn _tmp_android/aether-studio-android/* . 2>/dev/null || cp -r _tmp_android/aether-studio-android/* .
-              # Always update app sources & gradle files from latest zip
               cp -r _tmp_android/aether-studio-android/app .
               cp -f _tmp_android/aether-studio-android/build.gradle .
               cp -f _tmp_android/aether-studio-android/settings.gradle .
               cp -f _tmp_android/aether-studio-android/gradle.properties .
+              [ -f "_tmp_android/aether-studio-android/README.md" ] && cp -f _tmp_android/aether-studio-android/README.md .
             else
               cp -r _tmp_android/* .
             fi
@@ -57,11 +56,9 @@ jobs:
             git add -A
             if ! git diff --cached --quiet; then
               git commit -m "chore: unpack zips and remove archives [skip ci]"
-              git push origin HEAD || echo "Push skipped (enable Read and write permissions in Repo Settings -> Actions -> General)"
+              git push origin HEAD || echo "Push skipped"
             fi
           fi
-
-          ls -la
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -69,12 +66,13 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install NDK & CMake
+      - name: Install Android SDK 34, NDK 26 & CMake 3.22
         run: |
-          yes | sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKM=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          echo "Using sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          yes | "$SDKM" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
