@@ -1,0 +1,14 @@
+import "helper.ae"
+
+fn main():
+    var user = {"name": "علي", "score": 95}
+    user["city"] = "النجف"
+    print("MAP:", user["name"], user["city"], len(user))
+    print("KEYS:", keys(user))
+    print("VALS:", values(user))
+    print("HAS:", has_key(user, "score"), "score" in user, "age" in user)
+    let old = remove(user, "score")
+    print("REMOVED:", old, len(user))
+    for k in user:
+        print("K:", k, "->", user[k])
+    print("IMPORT_SQ:", square(12))

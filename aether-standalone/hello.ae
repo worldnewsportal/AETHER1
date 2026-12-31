@@ -1,0 +1,38 @@
+# أول برنامج بلغة AETHER المستقلة
+fn greet(name: string) -> string:
+    return f"مرحباً يا {name}!"
+
+struct Box<T>:
+    value: T
+
+enum Status:
+    Ok(i64)
+    Empty
+
+fn make_adder(n: i64) -> fn(i64) -> i64:
+    return fn(x) => x + n
+
+fn main():
+    let names = ["سارة", "علي", "نور"]
+    for name in names:
+        print(greet(name))
+
+    var total = 0
+    for i in 1..11:
+        total += i
+    print(f"مجموع 1 إلى 10 = {total}")
+
+    # اختبار الدقة الحقيقية لـ i64 فوق حد JavaScript (±2^53)
+    let big = 9007199254740993
+    print(f"big = {big}, big + 1 = {big + 1}")
+
+    # closures + map + lambda
+    let add3 = make_adder(3)
+    print(add3(4), map([1, 2, 3], fn(x) => x * 10))
+
+    # struct + enum + match
+    let b = Box(42)
+    let s = Ok(b.value)
+    match s:
+        Ok(v): print(f"OK: {v}")
+        Empty: print("Empty")

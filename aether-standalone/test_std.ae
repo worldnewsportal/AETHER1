@@ -1,0 +1,7 @@
+import "std.ae"
+
+fn main():
+    print("CLAMP:", clamp(150, 0, 100), clamp(-5, 0, 100))
+    print("EVEN_ODD:", is_even(8), is_odd(7))
+    print("FACT:", factorial(6))
+    print("GCD_LCM:", gcd(24, 36), lcm(4, 6))

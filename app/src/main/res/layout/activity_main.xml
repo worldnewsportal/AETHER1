@@ -1,0 +1,527 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_deep"
+    android:orientation="vertical"
+    android:layoutDirection="ltr">
+
+    <!-- Top Brand Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="@color/bg_bar"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp">
+
+        <TextView
+            android:id="@+id/tvSubtitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="الدوال كقيم"
+            android:textColor="@color/text_dim"
+            android:textSize="14sp"
+            android:gravity="end"
+            android:paddingEnd="14dp"
+            android:ellipsize="end"
+            android:maxLines="1" />
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@drawable/ic_aether_logo"
+            android:contentDescription="AETHER" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="AETHER"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.12"
+            android:paddingStart="8dp" />
+    </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border" />
+
+    <!-- Action Toolbar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:background="@color/bg_bar"
+        android:gravity="center_vertical"
+        android:paddingStart="8dp"
+        android:paddingEnd="10dp">
+
+        <TextView
+            android:id="@+id/btnMore"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:text="⋯"
+            android:textColor="@color/text_dim"
+            android:textSize="20sp"
+            android:background="?attr/selectableItemBackgroundBorderless" />
+
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/btnShare"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:text="⤴"
+            android:textColor="@color/text_dim"
+            android:textSize="18sp"
+            android:background="?attr/selectableItemBackgroundBorderless" />
+
+        <TextView
+            android:id="@+id/btnSave"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:text="💾"
+            android:textColor="@color/text_dim"
+            android:textSize="16sp"
+            android:background="?attr/selectableItemBackgroundBorderless" />
+
+        <TextView
+            android:id="@+id/btnFiles"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:text="📁"
+            android:textColor="@color/text_dim"
+            android:textSize="16sp"
+            android:background="?attr/selectableItemBackgroundBorderless" />
+
+        <TextView
+            android:id="@+id/btnExamples"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:text="⊞"
+            android:textColor="@color/text_dim"
+            android:textSize="19sp"
+            android:background="?attr/selectableItemBackgroundBorderless" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="6dp"
+            android:background="@color/border" />
+
+        <TextView
+            android:id="@+id/btnDebug"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:text="🐞"
+            android:textColor="@color/amber"
+            android:textSize="16sp"
+            android:background="?attr/selectableItemBackgroundBorderless" />
+
+        <TextView
+            android:id="@+id/btnRun"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_run_btn"
+            android:gravity="center"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="تشغيل ▶"
+            android:textColor="@color/teal_dark"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border" />
+
+    <!-- File Tabs Strip -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:background="@color/bg_panel"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/tabsContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp" />
+    </HorizontalScrollView>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border" />
+
+    <!-- Main Panels Area -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/bg_deep">
+
+        <!-- 1. Code Editor Panel -->
+        <ScrollView
+            android:id="@+id/panelEditor"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingTop="10dp"
+                android:paddingBottom="16dp">
+
+                <TextView
+                    android:id="@+id/tvLineNumbers"
+                    android:layout_width="42dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:gravity="end"
+                    android:lineSpacingExtra="6dp"
+                    android:paddingEnd="10dp"
+                    android:text="1"
+                    android:textColor="@color/text_muted"
+                    android:textSize="14sp" />
+
+                <HorizontalScrollView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fillViewport="true"
+                    android:scrollbars="none">
+
+                    <EditText
+                        android:id="@+id/etCode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@null"
+                        android:fontFamily="monospace"
+                        android:gravity="top|start"
+                        android:inputType="textMultiLine|textNoSuggestions|textVisiblePassword"
+                        android:lineSpacingExtra="6dp"
+                        android:minWidth="600dp"
+                        android:paddingEnd="16dp"
+                        android:textColor="@color/text_primary"
+                        android:textCursorDrawable="@null"
+                        android:textSize="14sp" />
+                </HorizontalScrollView>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- 2. Output Panel -->
+        <LinearLayout
+            android:id="@+id/panelOutput"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:background="@color/bg_panel"
+                android:gravity="center_vertical"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="المخرجات (Native C++20 VM)"
+                    android:textColor="@color/teal"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnRunTermux"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_tab_chip"
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="تشغيل في Termux"
+                    android:textColor="@color/sky"
+                    android:textSize="12sp"
+                    android:layout_marginEnd="8dp" />
+
+                <TextView
+                    android:id="@+id/btnCopyOut"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_tab_chip"
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="نسخ"
+                    android:textColor="@color/teal"
+                    android:textSize="12sp"
+                    android:layout_marginEnd="8dp" />
+
+                <TextView
+                    android:id="@+id/btnClearOut"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_tab_chip"
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="مسح"
+                    android:textColor="@color/text_dim"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/tvOutput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:lineSpacingExtra="4dp"
+                    android:text="اضغط تشغيل ▶ لتنفيذ برنامجك محلياً عبر محرك AETHER الأصلي."
+                    android:textColor="@color/green"
+                    android:textIsSelectable="true"
+                    android:textSize="13.5sp" />
+            </ScrollView>
+        </LinearLayout>
+
+        <!-- 3. Native Canvas Panel -->
+        <LinearLayout
+            android:id="@+id/panelCanvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:background="@color/bg_panel"
+                android:gravity="center_vertical"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="اللوحة الرسومية (Native Canvas)"
+                    android:textColor="@color/teal"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnCanvasTermux"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_tab_chip"
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="Termux"
+                    android:textColor="@color/sky"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <com.aether.studio.AetherCanvasView
+                android:id="@+id/aetherCanvas"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <!-- 4. Debugger / Bytecode Disasm / Emit C Panel -->
+        <LinearLayout
+            android:id="@+id/panelDebug"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:background="@color/bg_panel"
+                android:gravity="center_vertical"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="المصحح / Bytecode / C"
+                    android:textColor="@color/sky"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnCopyDebug"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_tab_chip"
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="نسخ"
+                    android:textColor="@color/teal"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/tvDebug"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:lineSpacingExtra="4dp"
+                    android:text="اضغط أيقونة المصحح 🐞 لعرض تعليمات الـ Bytecode المترجمة من الكود."
+                    android:textColor="@color/sky"
+                    android:textIsSelectable="true"
+                    android:textSize="12.5sp" />
+            </ScrollView>
+        </LinearLayout>
+
+        <!-- 5. Problems Panel -->
+        <ScrollView
+            android:id="@+id/panelProblems"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvProblems"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:lineSpacingExtra="5dp"
+                android:text="لا توجد مشاكل حالياً."
+                android:textColor="@color/green"
+                android:textIsSelectable="true"
+                android:textSize="13.5sp" />
+        </ScrollView>
+
+        <!-- 6. Inspector / Docs Panel -->
+        <ScrollView
+            android:id="@+id/panelInspector"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvInspector"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="5dp"
+                android:textColor="@color/text_primary"
+                android:textSize="13.5sp" />
+        </ScrollView>
+    </FrameLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border" />
+
+    <!-- Live Autocomplete Bar -->
+    <HorizontalScrollView
+        android:id="@+id/suggestScroll"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:background="@color/bg_bar"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/suggestContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp" />
+    </HorizontalScrollView>
+
+    <!-- Quick Symbol Accessory Bar -->
+    <LinearLayout
+        android:id="@+id/symbolBar"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="@color/bg_panel"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp">
+
+        <TextView android:id="@+id/kUndo" style="@style/QuickKey" android:text="↩" />
+        <TextView android:id="@+id/kRedo" style="@style/QuickKey" android:text="↪" />
+        <TextView android:id="@+id/kTab" style="@style/QuickKey" android:text="⇥" />
+        <TextView android:id="@+id/kColon" style="@style/QuickKey" android:text=":" />
+        <TextView android:id="@+id/kParen" style="@style/QuickKey" android:text="()" />
+        <TextView android:id="@+id/kQuote" style="@style/QuickKey" android:text='""' />
+        <TextView android:id="@+id/kBracket" style="@style/QuickKey" android:text="[]" />
+        <TextView android:id="@+id/kEq" style="@style/QuickKey" android:text="=" />
+        <TextView android:id="@+id/kArrow" style="@style/QuickKey" android:text="→" />
+    </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border" />
+
+    <!-- 6-Tab Bottom Navigation matching screenshot -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:background="@color/bg_bar"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/navInspector" style="@style/NavItem">
+            <TextView style="@style/NavIcon" android:text="01" />
+            <TextView android:id="@+id/lblInspector" style="@style/NavLabel" android:text="المفتّش" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/navProblems" style="@style/NavItem">
+            <TextView style="@style/NavIcon" android:text="ⓘ" />
+            <TextView android:id="@+id/lblProblems" style="@style/NavLabel" android:text="المشاكل" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/navDebug" style="@style/NavItem">
+            <TextView style="@style/NavIcon" android:text="🐞" />
+            <TextView android:id="@+id/lblDebug" style="@style/NavLabel" android:text="المصحح" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/navCanvas" style="@style/NavItem">
+            <TextView style="@style/NavIcon" android:text="▣" />
+            <TextView android:id="@+id/lblCanvas" style="@style/NavLabel" android:text="اللوحة" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/navOutput" style="@style/NavItem">
+            <TextView style="@style/NavIcon" android:text=">_" />
+            <TextView android:id="@+id/lblOutput" style="@style/NavLabel" android:text="المخرجات" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/navCode" style="@style/NavItem">
+            <TextView style="@style/NavIcon" android:text="&lt;/&gt;" android:textColor="@color/teal" />
+            <TextView android:id="@+id/lblCode" style="@style/NavLabel" android:text="الكود" android:textColor="@color/teal" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

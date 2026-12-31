@@ -1,0 +1,11 @@
+fn main():
+    let t0 = now_ms()
+    sleep(30)
+    let dt = now_ms() - t0
+    print("ELAPSED_OK:", dt >= 25)
+
+    let data = {"lang": "AETHER", "ver": 1.3, "ok": true, "nums": [1, 2, 3]}
+    let raw = json_stringify(data)
+    print("JSON:", raw)
+    let parsed = json_parse(raw)
+    print("PARSED:", parsed["lang"], parsed["ok"], len(parsed["nums"]))

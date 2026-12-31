@@ -1,0 +1,49 @@
+# Self-hosted AETHER Lexer (written 100% in AETHER!)
+# First milestone toward bootstrapping AETHER in itself.
+fn is_ws(c: string) -> bool:
+    return c == " " or c == "\t" or c == "\n" or c == "\r"
+
+fn is_digit(c: string) -> bool:
+    return c in "0123456789"
+
+fn is_alpha(c: string) -> bool:
+    return c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+
+fn tokenize(src: string) -> List<Map>:
+    let keywords = ["fn", "let", "var", "return", "if", "elif", "else", "while", "for", "in", "true", "false"]
+    var tokens = []
+    var i = 0
+    let n = len(src)
+
+    while i < n:
+        let c = src[i]
+        if is_ws(c):
+            i += 1
+            continue
+        if is_alpha(c):
+            var word = ""
+            while i < n and (is_alpha(src[i]) or is_digit(src[i])):
+                word = word + src[i]
+                i += 1
+            var kind = "IDENT"
+            if word in keywords:
+                kind = "KW"
+            push(tokens, {"kind": kind, "text": word})
+            continue
+        if is_digit(c):
+            var num = ""
+            while i < n and is_digit(src[i]):
+                num = num + src[i]
+                i += 1
+            push(tokens, {"kind": "INT", "text": num})
+            continue
+        push(tokens, {"kind": "OP", "text": c})
+        i += 1
+    return tokens
+
+fn main():
+    let sample = "fn add(a, b): return a + 42"
+    let toks = tokenize(sample)
+    print("SELF_HOSTED_LEXER tokens:", len(toks))
+    for t in toks:
+        print(t["kind"], "->", t["text"])

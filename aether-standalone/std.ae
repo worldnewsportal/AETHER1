@@ -1,0 +1,35 @@
+# AETHER Standard Library (std.ae)
+fn clamp(x: i64, lo: i64, hi: i64) -> i64:
+    if x < lo:
+        return lo
+    if x > hi:
+        return hi
+    return x
+
+fn is_even(n: i64) -> bool:
+    return n % 2 == 0
+
+fn is_odd(n: i64) -> bool:
+    return n % 2 != 0
+
+fn factorial(n: i64) -> i64:
+    if n <= 1:
+        return 1
+    var acc = 1
+    for i in 2..(n + 1):
+        acc *= i
+    return acc
+
+fn gcd(a: i64, b: i64) -> i64:
+    var x = abs(a)
+    var y = abs(b)
+    while y != 0:
+        let t = y
+        y = x % y
+        x = t
+    return x
+
+fn lcm(a: i64, b: i64) -> i64:
+    if a == 0 or b == 0:
+        return 0
+    return abs(a * b) / gcd(a, b)

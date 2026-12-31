@@ -1,0 +1,52 @@
+fn is_prime(n: i64) -> bool:
+    if n < 2:
+        return false
+    var d = 2
+    while d * d <= n:
+        if n % d == 0:
+            return false
+        d += 1
+    return true
+
+fn make_adder(n: i64) -> fn(i64) -> i64:
+    return fn(x) => x + n
+
+struct Point:
+    x: i64
+    y: i64
+
+    fn dist_sq(self) -> i64:
+        return self.x * self.x + self.y * self.y
+
+enum Shape:
+    Circle(i64)
+    Dot
+
+fn main():
+    # 1. Primes & higher-order functions
+    let primes = filter(range(1, 30), is_prime)
+    print("PRIMES:", primes)
+
+    # 2. True 64-bit integer precision
+    let big = 9007199254740993
+    print("I64_OK:", (big + 1) == 9007199254740994)
+
+    # 3. Closures & struct methods
+    let add7 = make_adder(7)
+    let p = Point(3, 4)
+    print("CLOSURE_STRUCT:", add7(5), p.dist_sq())
+
+    # 4. Enum & match unpacking
+    let s = Circle(10)
+    match s:
+        Circle(r): print("MATCH_R:", r)
+        Dot: print("DOT")
+
+    # 5. Strings, lists, sorting
+    print("LISTS:", sort([9, 3, 7, 1]), reverse([1, 2, 3]))
+    print("STRS:", join(split("aether-lang-v1", "-"), "_"), upper("ok"), lower("HI"), replace("مرحبا عالم", "عالم", "AETHER"))
+
+    # 6. File I/O
+    write_file("/tmp/aether_io_test.txt", "سطر 1\n")
+    append_file("/tmp/aether_io_test.txt", "سطر 2")
+    print("IO:", replace(read_file("/tmp/aether_io_test.txt"), "\n", " | "))

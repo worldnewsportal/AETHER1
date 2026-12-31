@@ -1,0 +1,67 @@
+# Self-hosted Expression Evaluator (written 100% in AETHER!)
+# Uses aether_lexer.ae to tokenize and evaluates arithmetic with precedence.
+import "aether_lexer.ae"
+
+var g_toks = []
+var g_pos = 0
+
+fn cur_text() -> string:
+    if g_pos >= len(g_toks):
+        return ""
+    return g_toks[g_pos]["text"]
+
+fn cur_kind() -> string:
+    if g_pos >= len(g_toks):
+        return "EOF"
+    return g_toks[g_pos]["kind"]
+
+fn eat() -> string:
+    let t = cur_text()
+    g_pos += 1
+    return t
+
+fn parse_atom() -> i64:
+    if cur_text() == "(":
+        eat()
+        let v = parse_expr()
+        eat()
+        return v
+    if cur_text() == "-":
+        eat()
+        return -parse_atom()
+    if cur_kind() == "INT":
+        return int(eat())
+    return 0
+
+fn parse_term() -> i64:
+    var v = parse_atom()
+    while cur_text() == "*" or cur_text() == "/":
+        let op = eat()
+        let r = parse_atom()
+        if op == "*":
+            v = v * r
+        else:
+            v = v / r
+    return v
+
+fn parse_expr() -> i64:
+    var v = parse_term()
+    while cur_text() == "+" or cur_text() == "-":
+        let op = eat()
+        let r = parse_term()
+        if op == "+":
+            v = v + r
+        else:
+            v = v - r
+    return v
+
+fn eval_aether(expr: string) -> i64:
+    g_toks = tokenize(expr)
+    g_pos = 0
+    return parse_expr()
+
+fn main():
+    let e1 = "2 + 3 * 4"
+    let e2 = "(10 + 5) * 2 - 6 / 3"
+    print(f"{e1} = {eval_aether(e1)}")
+    print(f"{e2} = {eval_aether(e2)}")
