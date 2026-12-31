@@ -1,4 +1,4 @@
-name: Unpack & Build AETHER Studio APK
+name: Unpack, Build & Release AETHER Studio APK
 
 on:
   push:
@@ -82,8 +82,23 @@ jobs:
       - name: Build Debug APK (Native C++20 + Kotlin)
         run: gradle assembleDebug --stacktrace
 
+      - name: Prepare versioned APK
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk AETHER-Studio.apk
+          VER=$(grep -oE 'versionName "[0-9.]+"' app/build.gradle | head -n 1 | grep -oE '[0-9.]+')
+          echo "APP_VERSION=v${VER:-1.8.0}" >> "$GITHUB_ENV"
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AETHER-Studio-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: AETHER-Studio.apk
+
+      - name: Publish GitHub Release for In-App Auto-Updater
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.APP_VERSION }}
+          name: AETHER Studio ${{ env.APP_VERSION }}
+          body: "بناء تلقائي لـ AETHER Studio مع محرك AETHER C++20 الأصلي المدمج (libaether.so)."
+          files: AETHER-Studio.apk
+          make_latest: true
