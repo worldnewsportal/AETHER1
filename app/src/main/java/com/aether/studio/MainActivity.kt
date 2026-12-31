@@ -6,10 +6,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -17,6 +15,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import io.github.rosemoe.sora.event.SelectionChangeEvent
+import io.github.rosemoe.sora.widget.CodeEditor
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -24,8 +24,10 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     private lateinit var tvSubtitle: TextView
-    private lateinit var tvLineNumbers: TextView
-    private lateinit var etCode: EditText
+    private lateinit var codeEditor: CodeEditor
+    private lateinit var tvCursorPos: TextView
+    private lateinit var tvFileStats: TextView
+    private lateinit var tvTermuxStatus: TextView
     private lateinit var tvOutput: TextView
     private lateinit var tvDebug: TextView
     private lateinit var tvProblems: TextView
@@ -39,9 +41,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var panelDebug: View
     private lateinit var panelProblems: View
     private lateinit var panelInspector: View
-    private lateinit var symbolBar: View
-    private lateinit var suggestScroll: View
-    private lateinit var suggestContainer: LinearLayout
+    private lateinit var symbolScroll: View
 
     private val executor = Executors.newSingleThreadExecutor()
     private val files = linkedMapOf<String, String>()
@@ -50,11 +50,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var projectDir: File
     private var currentProjectName = "default"
     private var editorFontSp = 14f
-
-    private var suppressWatch = false
-    private val undoStack = ArrayDeque<String>()
-    private val redoStack = ArrayDeque<String>()
-    private var lastSnapshot = ""
+    private var wordWrapEnabled = false
+    private var lineNumbersEnabled = true
+    private var themeIdx = 0
     private var lastErrorLine = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,15 +62,18 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("aether_studio", MODE_PRIVATE)
         currentProjectName = prefs.getString("project", "default") ?: "default"
         editorFontSp = prefs.getFloat("font_sp", 14f)
+        wordWrapEnabled = prefs.getBoolean("word_wrap", false)
+        lineNumbersEnabled = prefs.getBoolean("line_numbers", true)
+        themeIdx = prefs.getInt("theme_idx", 0)
+
         rootProjectsDir = File(filesDir, "aether_projects").apply { mkdirs() }
         projectDir = File(rootProjectsDir, currentProjectName).apply { mkdirs() }
         AetherEngine.inputHandler = { prompt -> promptUserInput(prompt) }
 
         bindViews()
+        setupSoraEditor()
         loadProjectFiles()
-        applyFontSize(editorFontSp)
-        applySavedTheme(prefs.getInt("theme_idx", 0))
-        setupEditor()
+        applySavedTheme(themeIdx)
         setupToolbar()
         setupSymbolBar()
         setupBottomNav()
@@ -80,12 +81,35 @@ class MainActivity : AppCompatActivity() {
         renderTabs()
         switchFile(activeFile)
         switchPanel("code")
+        updateTermuxBadge()
+
+        if (prefs.getBoolean("auto_update", true)) {
+            checkForUpdates(silent = true)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateTermuxBadge()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        saveCurrentFile(silent = true)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        codeEditor.release()
+        executor.shutdownNow()
     }
 
     private fun bindViews() {
         tvSubtitle = findViewById(R.id.tvSubtitle)
-        tvLineNumbers = findViewById(R.id.tvLineNumbers)
-        etCode = findViewById(R.id.etCode)
+        codeEditor = findViewById(R.id.codeEditor)
+        tvCursorPos = findViewById(R.id.tvCursorPos)
+        tvFileStats = findViewById(R.id.tvFileStats)
+        tvTermuxStatus = findViewById(R.id.tvTermuxStatus)
         tvOutput = findViewById(R.id.tvOutput)
         tvDebug = findViewById(R.id.tvDebug)
         tvProblems = findViewById(R.id.tvProblems)
@@ -99,9 +123,50 @@ class MainActivity : AppCompatActivity() {
         panelDebug = findViewById(R.id.panelDebug)
         panelProblems = findViewById(R.id.panelProblems)
         panelInspector = findViewById(R.id.panelInspector)
-        symbolBar = findViewById(R.id.symbolBar)
-        suggestScroll = findViewById(R.id.suggestScroll)
-        suggestContainer = findViewById(R.id.suggestContainer)
+        symbolScroll = findViewById(R.id.symbolScroll)
+    }
+
+    private fun setupSoraEditor() {
+        SoraEditorHelper.configureEditor(this, codeEditor, themeIdx, editorFontSp)
+        codeEditor.isWordwrap = wordWrapEnabled
+        codeEditor.isLineNumberEnabled = lineNumbersEnabled
+
+        codeEditor.subscribeEvent(SelectionChangeEvent::class.java) { event, _ ->
+            val ln = event.left.line + 1
+            val col = event.left.column + 1
+            val totalLines = codeEditor.lineCount
+            runOnUiThread {
+                tvCursorPos.text = "Ln $ln, Col $col"
+                tvFileStats.text = "$activeFile • ${totalLines}L • UTF-8 • i64"
+            }
+        }
+    }
+
+    private fun updateTermuxBadge() {
+        val ok = TermuxBridge.isInstalled(this)
+        tvTermuxStatus.text = if (ok) "● Termux" else "○ Termux"
+        tvTermuxStatus.setTextColor(
+            ContextCompat.getColor(this, if (ok) R.color.teal else R.color.text_muted)
+        )
+    }
+
+    private fun getCode(): String = codeEditor.text.toString()
+
+    private fun setCode(text: String) {
+        codeEditor.setText(text)
+    }
+
+    private fun insertAtCursor(text: String, cursorOffsetFromStart: Int = text.length) {
+        val cur = codeEditor.cursor
+        val line = cur.leftLine
+        val col = cur.leftColumn
+        codeEditor.text.insert(line, col, text)
+        val safeOffset = cursorOffsetFromStart.coerceIn(0, text.length)
+        val prefix = text.substring(0, safeOffset)
+        val newLines = prefix.count { it == '\n' }
+        val newCol = if (newLines == 0) col + prefix.length else prefix.substringAfterLast('\n').length
+        codeEditor.setSelection(line + newLines, newCol)
+        codeEditor.requestFocus()
     }
 
     private fun loadProjectFiles() {
@@ -120,7 +185,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveCurrentFile(silent: Boolean = true) {
-        val code = etCode.text.toString()
+        val code = getCode()
         files[activeFile] = code
         File(projectDir, activeFile).writeText(code)
         if (!silent) toast("تم الحفظ: $activeFile")
@@ -145,7 +210,7 @@ class MainActivity : AppCompatActivity() {
                     switchFile(name)
                 }
                 setOnLongClickListener {
-                    if (files.size > 1) confirmDeleteFile(name)
+                    showTabOptionsDialog(name)
                     true
                 }
             }
@@ -166,80 +231,28 @@ class MainActivity : AppCompatActivity() {
         tabsContainer.addView(addBtn)
     }
 
+    private fun showTabOptionsDialog(name: String) {
+        val opts = mutableListOf("إعادة تسمية $name")
+        if (files.size > 1) opts.add("حذف $name")
+        AlertDialog.Builder(this)
+            .setTitle(name)
+            .setItems(opts.toTypedArray()) { _, idx ->
+                when (idx) {
+                    0 -> showRenameFileDialog(name)
+                    1 -> confirmDeleteFile(name)
+                }
+            }
+            .show()
+    }
+
     private fun switchFile(name: String) {
         activeFile = name
-        tvSubtitle.text = if (name == "main.ae") "الدوال كقيم" else name
-        suppressWatch = true
+        tvSubtitle.text = if (name == "main.ae") "Sora Editor • AETHER" else name
         val content = files[name] ?: ""
-        etCode.setText(content)
-        AetherHighlighter.apply(etCode.text)
-        updateLineNumbers(content)
-        suppressWatch = false
-        lastSnapshot = content
-        undoStack.clear()
-        redoStack.clear()
+        setCode(content)
+        tvFileStats.text = "$activeFile • ${codeEditor.lineCount}L • UTF-8 • i64"
+        tvCursorPos.text = "Ln 1, Col 1"
         renderTabs()
-    }
-
-    private fun setupEditor() {
-        etCode.addTextChangedListener(object : TextWatcher {
-            private var insertedNewlineAt = -1
-            private var autoIndentStr = ""
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
-                insertedNewlineAt = -1
-                autoIndentStr = ""
-            }
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (suppressWatch || s == null) return
-                if (count == 1 && before == 0 && start < s.length && s[start] == '\n') {
-                    val lineStart = s.lastIndexOf('\n', (start - 1).coerceAtLeast(0)) + 1
-                    val prevLine = s.subSequence(if (start == 0) 0 else lineStart, start).toString()
-                    val leading = prevLine.takeWhile { it == ' ' }
-                    val trimmed = prevLine.trimEnd()
-                    autoIndentStr = if (trimmed.endsWith(":")) "$leading    " else leading
-                    if (autoIndentStr.isNotEmpty()) insertedNewlineAt = start + 1
-                }
-            }
-            override fun afterTextChanged(s: Editable?) {
-                if (suppressWatch || s == null) return
-                val cur = s.toString()
-                if (cur != lastSnapshot) {
-                    undoStack.addLast(lastSnapshot)
-                    if (undoStack.size > 60) undoStack.removeFirst()
-                    redoStack.clear()
-                    lastSnapshot = cur
-                }
-                suppressWatch = true
-                val selStart = etCode.selectionStart
-                val selEnd = etCode.selectionEnd
-                if (insertedNewlineAt in 0..s.length && autoIndentStr.isNotEmpty()) {
-                    val pos = insertedNewlineAt
-                    val ind = autoIndentStr
-                    insertedNewlineAt = -1
-                    autoIndentStr = ""
-                    s.insert(pos, ind)
-                    AetherHighlighter.apply(s)
-                    etCode.setSelection((pos + ind.length).coerceAtMost(s.length))
-                } else {
-                    AetherHighlighter.apply(s)
-                    if (selStart >= 0 && selEnd <= s.length) etCode.setSelection(selStart, selEnd)
-                }
-                suppressWatch = false
-                updateLineNumbers(cur)
-                files[activeFile] = cur
-                updateAutocomplete(s)
-            }
-        })
-    }
-
-    private fun updateLineNumbers(text: String) {
-        val count = text.count { it == '\n' } + 1
-        val sb = StringBuilder()
-        for (i in 1..count) {
-            if (i > 1) sb.append('\n')
-            sb.append(i)
-        }
-        tvLineNumbers.text = sb.toString()
     }
 
     private fun setupToolbar() {
@@ -249,8 +262,12 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnExamples).setOnClickListener { showExamplesDialog() }
         findViewById<View>(R.id.btnFiles).setOnClickListener { showFilesDialog() }
         findViewById<View>(R.id.btnShare).setOnClickListener { shareCode() }
+        findViewById<View>(R.id.btnOutline).setOnClickListener { showOutlineDialog() }
         findViewById<View>(R.id.btnMore).setOnClickListener { showMoreMenu() }
         findViewById<View>(R.id.btnClearOut).setOnClickListener { tvOutput.text = "" }
+        tvCursorPos.setOnClickListener { showGoToLineDialog() }
+        tvTermuxStatus.setOnClickListener { runInTermux() }
+
         findViewById<View>(R.id.btnCopyDebug).setOnClickListener {
             val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cb.setPrimaryClip(ClipData.newPlainText("AETHER Debug", tvDebug.text.toString()))
@@ -269,46 +286,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSymbolBar() {
-        fun insert(text: String, cursorOffset: Int = text.length) {
-            val start = etCode.selectionStart.coerceAtLeast(0)
-            val end = etCode.selectionEnd.coerceAtLeast(0)
-            etCode.text.replace(minOf(start, end), maxOf(start, end), text)
-            val pos = (minOf(start, end) + cursorOffset).coerceIn(0, etCode.text.length)
-            etCode.setSelection(pos)
-            etCode.requestFocus()
-        }
-
-        findViewById<View>(R.id.kUndo).setOnClickListener {
-            if (undoStack.isNotEmpty()) {
-                val prev = undoStack.removeLast()
-                redoStack.addLast(etCode.text.toString())
-                suppressWatch = true
-                etCode.setText(prev)
-                AetherHighlighter.apply(etCode.text)
-                updateLineNumbers(prev)
-                suppressWatch = false
-                lastSnapshot = prev
-            }
-        }
-        findViewById<View>(R.id.kRedo).setOnClickListener {
-            if (redoStack.isNotEmpty()) {
-                val next = redoStack.removeLast()
-                undoStack.addLast(etCode.text.toString())
-                suppressWatch = true
-                etCode.setText(next)
-                AetherHighlighter.apply(etCode.text)
-                updateLineNumbers(next)
-                suppressWatch = false
-                lastSnapshot = next
-            }
-        }
-        findViewById<View>(R.id.kTab).setOnClickListener { insert("    ") }
-        findViewById<View>(R.id.kColon).setOnClickListener { insert(":") }
-        findViewById<View>(R.id.kParen).setOnClickListener { insert("()", 1) }
-        findViewById<View>(R.id.kQuote).setOnClickListener { insert("\"\"", 1) }
-        findViewById<View>(R.id.kBracket).setOnClickListener { insert("[]", 1) }
-        findViewById<View>(R.id.kEq).setOnClickListener { insert(" = ") }
-        findViewById<View>(R.id.kArrow).setOnClickListener { insert(" -> ") }
+        findViewById<View>(R.id.kUndo).setOnClickListener { codeEditor.undo() }
+        findViewById<View>(R.id.kRedo).setOnClickListener { codeEditor.redo() }
+        findViewById<View>(R.id.kTab).setOnClickListener { insertAtCursor("    ") }
+        findViewById<View>(R.id.kColon).setOnClickListener { insertAtCursor(":") }
+        findViewById<View>(R.id.kParen).setOnClickListener { insertAtCursor("()", 1) }
+        findViewById<View>(R.id.kQuote).setOnClickListener { insertAtCursor("\"\"", 1) }
+        findViewById<View>(R.id.kFStr).setOnClickListener { insertAtCursor("f\"\"", 2) }
+        findViewById<View>(R.id.kBracket).setOnClickListener { insertAtCursor("[]", 1) }
+        findViewById<View>(R.id.kBrace).setOnClickListener { insertAtCursor("{}", 1) }
+        findViewById<View>(R.id.kEq).setOnClickListener { insertAtCursor(" = ") }
+        findViewById<View>(R.id.kArrow).setOnClickListener { insertAtCursor(" -> ") }
+        findViewById<View>(R.id.kFatArrow).setOnClickListener { insertAtCursor(" => ") }
+        findViewById<View>(R.id.kHash).setOnClickListener { insertAtCursor("# ") }
+        findViewById<View>(R.id.kUnder).setOnClickListener { insertAtCursor("_") }
+        findViewById<View>(R.id.kDot).setOnClickListener { insertAtCursor(".") }
+        findViewById<View>(R.id.kComma).setOnClickListener { insertAtCursor(", ") }
     }
 
     private fun setupBottomNav() {
@@ -327,8 +320,7 @@ class MainActivity : AppCompatActivity() {
         panelDebug.visibility = if (name == "debug") View.VISIBLE else View.GONE
         panelProblems.visibility = if (name == "problems") View.VISIBLE else View.GONE
         panelInspector.visibility = if (name == "inspector") View.VISIBLE else View.GONE
-        symbolBar.visibility = if (name == "code") View.VISIBLE else View.GONE
-        if (name != "code") suggestScroll.visibility = View.GONE
+        symbolScroll.visibility = if (name == "code") View.VISIBLE else View.GONE
 
         val teal = ContextCompat.getColor(this, R.color.teal)
         val muted = ContextCompat.getColor(this, R.color.text_muted)
@@ -347,7 +339,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun runProgram(disasm: Boolean) {
         saveCurrentFile()
-        val code = etCode.text.toString()
+        val code = getCode()
         if (disasm) {
             tvDebug.text = "جاري ترجمة الـ Bytecode..."
             switchPanel("debug")
@@ -396,41 +388,96 @@ class MainActivity : AppCompatActivity() {
 
     private fun runInTermux() {
         saveCurrentFile()
-        val installed = try {
-            packageManager.getPackageInfo("com.termux", 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
+        TermuxBridge.showMenu(this, File(projectDir, activeFile))
+    }
+
+
+    private fun runStaticSafetyCheck() {
+        val lines = getCode().split("\n")
+        val immutable = mutableSetOf<String>()
+        val moved = mutableSetOf<String>()
+        val issues = mutableListOf<String>()
+        var firstErrLine = 0
+        var prevTerm = false
+        val letRe = Regex("^\\s*let\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=")
+        val assignRe = Regex("^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(=|\\+=|-=|\\*=|/=)(?!=)")
+        val moveRe = Regex("\\bmove\\s*\\(\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*\\)")
+        val termRe = Regex("^\\s*(return|break|continue)\\b")
+        for ((idx, raw) in lines.withIndex()) {
+            val lineNum = idx + 1
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            if (prevTerm && raw.startsWith("    ")) {
+                issues.add("⚠ تحذير (سطر $lineNum): كود غير قابل للوصول بعد return/break/continue")
+                prevTerm = false
+            }
+            val lm = letRe.find(raw)
+            if (lm != null) {
+                immutable.add(lm.groupValues[1])
+            } else {
+                val am = assignRe.find(raw)
+                if (am != null) {
+                    val v = am.groupValues[1]
+                    if (immutable.contains(v)) {
+                        issues.add("✗ خطأ أمان (سطر $lineNum): لا يمكن تعديل المتغير الثابت let '$v'")
+                        if (firstErrLine == 0) firstErrLine = lineNum
+                    }
+                    moved.remove(v)
+                }
+            }
+            for (v in moved) {
+                if (Regex("\\b" + Regex.escape(v) + "\\b").containsMatchIn(trimmed) && !trimmed.contains("move($v)")) {
+                    issues.add("✗ خطأ ملكية (سطر $lineNum): استخدام القيمة المنقولة '$v' بعد move()")
+                    if (firstErrLine == 0) firstErrLine = lineNum
+                }
+            }
+            val mm = moveRe.find(raw)
+            if (mm != null) {
+                moved.add(mm.groupValues[1])
+            }
+            prevTerm = termRe.containsMatchIn(raw)
         }
-        if (!installed) {
-            AlertDialog.Builder(this)
-                .setTitle("Termux غير مثبت")
-                .setMessage(
-                    "محرك AETHER الأصلي مدمج بالفعل داخل التطبيق ويعمل مباشرة بدون Termux!\n\n" +
-                    "وإذا أردت أيضاً تشغيل الملفات في طرفية خارجية، ثبّت Termux من F-Droid وفعّل:\n" +
-                    "allow-external-apps = true\n" +
-                    "داخل ~/.termux/termux.properties"
-                )
-                .setPositiveButton("حسناً", null)
-                .show()
+        lastErrorLine = firstErrLine
+        if (issues.isEmpty()) {
+            tvProblems.setTextColor(ContextCompat.getColor(this, R.color.green))
+            tvProblems.text = "✓ فحص الأمان الثابت لـ $activeFile: 0 أخطاء و0 تحذيرات"
+        } else {
+            tvProblems.setTextColor(ContextCompat.getColor(this, R.color.amber))
+            tvProblems.text = "نتائج فحص الأمان الثابت ($activeFile):\n\n" + issues.joinToString("\n")
+        }
+        switchPanel("problems")
+    }
+
+    private fun showOutlineDialog() {
+        val lines = getCode().split("\n")
+        val symbols = mutableListOf<Pair<String, Int>>()
+        val regex = Regex("^\\s*(fn|struct|enum|trait|impl)\\s+([A-Za-z_][A-Za-z0-9_]*)")
+        for ((idx, line) in lines.withIndex()) {
+            val m = regex.find(line)
+            if (m != null) {
+                val kind = m.groupValues[1]
+                val name = m.groupValues[2]
+                val icon = when (kind) {
+                    "fn" -> "ƒ"
+                    "struct" -> "◈"
+                    "enum" -> "◇"
+                    "trait" -> "◎"
+                    else -> "▸"
+                }
+                symbols.add("$icon  $kind $name   (سطر ${idx + 1})" to (idx + 1))
+            }
+        }
+        if (symbols.isEmpty()) {
+            toast("لا توجد دوال أو هياكل في هذا الملف بعد")
             return
         }
-        try {
-            val filePath = File(projectDir, activeFile).absolutePath
-            val intent = Intent("com.termux.RUN_COMMAND").apply {
-                setClassName("com.termux", "com.termux.app.RunCommandService")
-                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
-                putExtra(
-                    "com.termux.RUN_COMMAND_ARGUMENTS",
-                    arrayOf("-lc", "echo '=== Running $activeFile in Termux ==='; if command -v aether >/dev/null; then aether '$filePath'; else echo 'Install aether CLI or run inside AETHER Studio directly'; fi; read -p 'Enter...'")
-                )
-                putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+        AlertDialog.Builder(this)
+            .setTitle("هيكل الكود — $activeFile")
+            .setItems(symbols.map { it.first }.toTypedArray()) { _, which ->
+                jumpToLine(symbols[which].second)
             }
-            startService(intent)
-            toast("تم إرسال الأمر إلى Termux")
-        } catch (e: Exception) {
-            toast("تعذر الاتصال بـ Termux: ${e.message}")
-        }
+            .setNegativeButton("إغلاق", null)
+            .show()
     }
 
     private fun showExamplesDialog() {
@@ -451,7 +498,7 @@ class MainActivity : AppCompatActivity() {
     private fun showFilesDialog() {
         val list = files.keys.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("ملفات المشروع")
+            .setTitle("ملفات المشروع ($currentProjectName)")
             .setItems(list) { _, which ->
                 saveCurrentFile()
                 switchFile(list[which])
@@ -482,6 +529,32 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showRenameFileDialog(oldName: String) {
+        val input = EditText(this).apply { setText(oldName) }
+        AlertDialog.Builder(this)
+            .setTitle("إعادة تسمية $oldName")
+            .setView(input)
+            .setPositiveButton("حفظ") { _, _ ->
+                var newName = input.text.toString().trim()
+                if (newName.isEmpty() || newName == oldName) return@setPositiveButton
+                if (!newName.endsWith(".ae")) newName += ".ae"
+                if (files.containsKey(newName)) {
+                    toast("يوجد ملف بنفس الاسم")
+                    return@setPositiveButton
+                }
+                val content = if (oldName == activeFile) getCode() else (files[oldName] ?: "")
+                files.remove(oldName)
+                File(projectDir, oldName).delete()
+                files[newName] = content
+                File(projectDir, newName).writeText(content)
+                if (activeFile == oldName) activeFile = newName
+                renderTabs()
+                toast("تمت إعادة التسمية إلى $newName")
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     private fun confirmDeleteFile(name: String) {
         AlertDialog.Builder(this)
             .setTitle("حذف $name؟")
@@ -498,40 +571,145 @@ class MainActivity : AppCompatActivity() {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, activeFile)
-            putExtra(Intent.EXTRA_TEXT, etCode.text.toString())
+            putExtra(Intent.EXTRA_TEXT, getCode())
         }
         startActivity(Intent.createChooser(send, "مشاركة $activeFile"))
     }
 
     private fun showMoreMenu() {
-        val items = arrayOf("تشغيل في Termux", "بحث / استبدال", "تنسيق الكود (Format)", "تصدير كل ملفات المشروع", "إدارة المشاريع", "تكبير الخط (A+)", "تصغير الخط (A-)", "تغيير الثيم", "توليد كود C (Emit C)", "عرض Bytecode (Disasm)", "إضافة ملف جديد", "حول AETHER Studio")
+        val termuxTag = if (TermuxBridge.isInstalled(this)) "✓" else "!"
+        val wrapTag = if (wordWrapEnabled) "مفعّل" else "معطّل"
+        val items = arrayOf(
+            "Termux Linux Bridge [$termuxTag]",
+            "فحص الأمان الثابت (Safety Check)",
+            "هيكل الكود / الرموز (Outline)",
+            "إدراج قالب كود (Snippets)",
+            "تعليق / إلغاء تعليق السطر (#)",
+            "تكرار السطر الحالي",
+            "حذف السطر الحالي",
+            "الانتقال إلى سطر (Go to Line)",
+            "بحث / استبدال",
+            "تنسيق الكود (Format)",
+            "توليد كود C (Emit C)",
+            "عرض Bytecode (Disasm)",
+            "التفاف الأسطر (Word Wrap): $wrapTag",
+            "تصدير كل ملفات المشروع",
+            "إدارة المشاريع",
+            "إعادة تسمية الملف الحالي",
+            "تغيير ثيم Sora Editor",
+            "تكبير الخط (A+)",
+            "تصغير الخط (A-)",
+            "ملف جديد",
+            "الإعدادات والتحديثات (v${GitHubUpdater.CURRENT_VERSION})"
+        )
         AlertDialog.Builder(this)
+            .setTitle("AETHER Studio — لوحة الأوامر")
             .setItems(items) { _, i ->
                 when (i) {
                     0 -> runInTermux()
-                    1 -> showFindReplaceDialog()
-                    2 -> formatCurrentCode()
-                    3 -> exportAllProject()
-                    4 -> showProjectsDialog()
-                    5 -> applyFontSize((editorFontSp + 1.5f).coerceAtMost(24f))
-                    6 -> applyFontSize((editorFontSp - 1.5f).coerceAtLeast(10f))
-                    7 -> showThemeDialog()
-                    8 -> emitCCode()
-                    9 -> runProgram(true)
-                    10 -> showNewFileDialog()
-                    11 -> AlertDialog.Builder(this)
-                        .setTitle("AETHER Studio 1.7")
-                        .setMessage("بيئة تطوير متكاملة للغة AETHER مع محرك C++20 أصلي مدمج (Native NDK) ودعم اختياري لـ Termux.\nدقة أعداد i64 كاملة بدون حدود JavaScript.")
-                        .setPositiveButton("حسناً", null)
-                        .show()
+                    1 -> runStaticSafetyCheck()
+                    2 -> showOutlineDialog()
+                    3 -> showSnippetsDialog()
+                    4 -> toggleCommentCurrentLine()
+                    5 -> duplicateCurrentLine()
+                    6 -> deleteCurrentLine()
+                    7 -> showGoToLineDialog()
+                    8 -> showFindReplaceDialog()
+                    9 -> formatCurrentCode()
+                    10 -> emitCCode()
+                    11 -> runProgram(true)
+                    12 -> toggleWordWrap()
+                    13 -> exportAllProject()
+                    14 -> showProjectsDialog()
+                    15 -> showRenameFileDialog(activeFile)
+                    16 -> showThemeDialog()
+                    17 -> applyFontSize((editorFontSp + 1.5f).coerceAtMost(26f))
+                    18 -> applyFontSize((editorFontSp - 1.5f).coerceAtLeast(10f))
+                    19 -> showNewFileDialog()
+                    20 -> showSettingsDialog()
                 }
             }
             .show()
     }
 
+    private fun toggleWordWrap() {
+        wordWrapEnabled = !wordWrapEnabled
+        codeEditor.isWordwrap = wordWrapEnabled
+        getSharedPreferences("aether_studio", MODE_PRIVATE).edit().putBoolean("word_wrap", wordWrapEnabled).apply()
+        toast(if (wordWrapEnabled) "تم تفعيل التفاف الأسطر" else "تم تعطيل التفاف الأسطر")
+    }
+
+    private fun showSnippetsDialog() {
+        val titles = Snippets.ALL.map { it.title }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("إدراج قالب كود (Snippets)")
+            .setItems(titles) { _, idx ->
+                val code = Snippets.ALL[idx].code
+                insertAtCursor(code)
+                switchPanel("code")
+            }
+            .show()
+    }
+
+    private fun toggleCommentCurrentLine() {
+        val lineIdx = codeEditor.cursor.leftLine
+        val line = codeEditor.text.getLineString(lineIdx)
+        val leading = line.takeWhile { it == ' ' }
+        val rest = line.substring(leading.length)
+        val updated = if (rest.startsWith("# ")) {
+            leading + rest.removePrefix("# ")
+        } else if (rest.startsWith("#")) {
+            leading + rest.removePrefix("#")
+        } else {
+            "$leading# $rest"
+        }
+        codeEditor.text.replace(lineIdx, 0, lineIdx, line.length, updated)
+    }
+
+    private fun duplicateCurrentLine() {
+        val lineIdx = codeEditor.cursor.leftLine
+        val line = codeEditor.text.getLineString(lineIdx)
+        codeEditor.text.insert(lineIdx, line.length, "\n$line")
+    }
+
+    private fun deleteCurrentLine() {
+        val lineIdx = codeEditor.cursor.leftLine
+        val total = codeEditor.lineCount
+        if (total <= 1) {
+            setCode("")
+            return
+        }
+        if (lineIdx < total - 1) {
+            codeEditor.text.delete(lineIdx, 0, lineIdx + 1, 0)
+        } else {
+            val prevLen = codeEditor.text.getLineString(lineIdx - 1).length
+            codeEditor.text.delete(lineIdx - 1, prevLen, lineIdx, codeEditor.text.getLineString(lineIdx).length)
+        }
+    }
+
+    private fun showGoToLineDialog() {
+        val input = EditText(this).apply { hint = "رقم السطر (1..${codeEditor.lineCount})" }
+        AlertDialog.Builder(this)
+            .setTitle("الانتقال إلى سطر")
+            .setView(input)
+            .setPositiveButton("انتقال") { _, _ ->
+                val ln = input.text.toString().trim().toIntOrNull()
+                if (ln != null && ln > 0) jumpToLine(ln)
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     private fun populateInspector() {
         tvInspector.text = """
-            مرجع سريع للغة AETHER (Native C++20)
+            مرجع سريع للغة AETHER (Native C++20 + Sora Editor)
+
+            • المحرر: Sora Editor 0.23.6
+              - تلوين TextMate رسمي للغة AETHER
+              - إكمال تلقائي ذكي (Keywords + Identifiers)
+              - Sticky Scroll + تطابق الأقواس + خطوط الإزاحة
+              - دعم ممتاز للنصوص المختلطة عربي + إنجليزي (RTL/LTR)
+              - تكبير وتصغير باللمس (Pinch to Zoom)
 
             • المتغيرات:
               let x = 10      (ثابت لا يتغير)
@@ -575,35 +753,21 @@ class MainActivity : AppCompatActivity() {
 
             • دوال الرياضيات:
               sin, cos, tan, pow, log, sqrt, abs, min, max
-
-            • المزايا التقنية:
-              - محرك C++20 مدمج داخل التطبيق (libaether.so)
-              - دقة كاملة لأعداد i64 (64-bit signed)
-              - دعم النصوص العربية و f-strings
-              - دعم اختياري للتشغيل عبر Termux
         """.trimIndent()
     }
 
     private fun jumpToLine(lineNum: Int) {
-        val text = etCode.text.toString()
-        val lines = text.split('\n')
-        val targetIdx = (lineNum - 1).coerceIn(0, (lines.size - 1).coerceAtLeast(0))
-        var offset = 0
-        for (i in 0 until targetIdx) offset += lines[i].length + 1
+        val target = (lineNum - 1).coerceIn(0, (codeEditor.lineCount - 1).coerceAtLeast(0))
         switchPanel("code")
-        etCode.requestFocus()
-        etCode.setSelection(offset.coerceIn(0, text.length))
+        codeEditor.requestFocus()
+        codeEditor.jumpToLine(target)
+        codeEditor.setSelection(target, 0)
     }
 
     private fun formatCurrentCode() {
-        val raw = etCode.text.toString().replace("\r\n", "\n").replace("\t", "    ")
+        val raw = getCode().replace("\r\n", "\n").replace("\t", "    ")
         val cleaned = raw.split("\n").joinToString("\n") { it.trimEnd() }.trimEnd() + "\n"
-        suppressWatch = true
-        etCode.setText(cleaned)
-        AetherHighlighter.apply(etCode.text)
-        updateLineNumbers(cleaned)
-        suppressWatch = false
-        lastSnapshot = cleaned
+        setCode(cleaned)
         saveCurrentFile(true)
         toast("تم تنسيق الكود")
     }
@@ -647,79 +811,29 @@ class MainActivity : AppCompatActivity() {
                 val findStr = etFind.text.toString()
                 if (findStr.isEmpty()) return@setPositiveButton
                 val repStr = etReplace.text.toString()
-                val cur = etCode.text.toString()
+                val cur = getCode()
                 val count = cur.split(findStr).size - 1
                 if (count > 0) {
-                    val updated = cur.replace(findStr, repStr)
-                    suppressWatch = true
-                    etCode.setText(updated)
-                    AetherHighlighter.apply(etCode.text)
-                    updateLineNumbers(updated)
-                    suppressWatch = false
-                    lastSnapshot = updated
+                    setCode(cur.replace(findStr, repStr))
                     toast("تم استبدال $count موضع")
+                } else {
+                    toast("لم يُعثر على '$findStr'")
+                }
+            }
+            .setNeutralButton("انتقال للأول") { _, _ ->
+                val findStr = etFind.text.toString()
+                if (findStr.isEmpty()) return@setNeutralButton
+                val idx = getCode().indexOf(findStr)
+                if (idx >= 0) {
+                    val line = getCode().substring(0, idx).count { it == '\n' } + 1
+                    jumpToLine(line)
+                    toast("وُجد في السطر $line")
                 } else {
                     toast("لم يُعثر على '$findStr'")
                 }
             }
             .setNegativeButton("إلغاء", null)
             .show()
-    }
-
-    private val completions = listOf(
-        "fn", "let", "var", "return", "if", "elif", "else", "while", "for", "in",
-        "and", "or", "not", "true", "false", "struct", "enum", "trait", "impl",
-        "match", "import", "pass", "break", "continue",
-        "i64", "f64", "bool", "string", "List", "Map",
-        "print", "write", "input", "len", "push", "pop", "insert", "sum",
-        "type_of", "int", "float", "str", "abs", "min", "max", "sqrt", "sin", "cos", "tan", "pow", "log",
-        "floor", "ceil", "round", "range", "rand_int", "map", "filter",
-        "reverse", "sort", "split", "join", "replace", "upper", "lower",
-        "keys", "values", "has_key", "remove", "read_file", "write_file",
-        "append_file", "now_ms", "sleep", "json_stringify", "json_parse",
-        "canvas", "clear", "fill_rect", "fill_circle", "draw_line", "draw_text", "present"
-    )
-
-    private fun updateAutocomplete(editable: Editable) {
-        val cursor = etCode.selectionStart.coerceIn(0, editable.length)
-        var start = cursor
-        while (start > 0 && (editable[start - 1].isLetterOrDigit() || editable[start - 1] == '_')) {
-            start--
-        }
-        val prefix = editable.subSequence(start, cursor).toString()
-        if (prefix.length < 2) {
-            suggestScroll.visibility = View.GONE
-            return
-        }
-        val matches = completions.filter { it.startsWith(prefix) && it != prefix }.take(8)
-        if (matches.isEmpty()) {
-            suggestScroll.visibility = View.GONE
-            return
-        }
-        suggestContainer.removeAllViews()
-        for (word in matches) {
-            val chip = TextView(this).apply {
-                text = word
-                textSize = 12f
-                setPadding(20, 6, 20, 6)
-                setBackgroundResource(R.drawable.bg_tab_chip)
-                setTextColor(ContextCompat.getColor(context, R.color.teal))
-                setOnClickListener {
-                    val cur = etCode.selectionStart.coerceIn(0, etCode.text.length)
-                    var ws = cur
-                    while (ws > 0 && (etCode.text[ws - 1].isLetterOrDigit() || etCode.text[ws - 1] == '_')) ws--
-                    etCode.text.replace(ws, cur, word)
-                    etCode.setSelection((ws + word.length).coerceAtMost(etCode.text.length))
-                    suggestScroll.visibility = View.GONE
-                }
-            }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = 8 }
-            suggestContainer.addView(chip, lp)
-        }
-        suggestScroll.visibility = View.VISIBLE
     }
 
     private fun exportAllProject() {
@@ -731,7 +845,7 @@ class MainActivity : AppCompatActivity() {
         }
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "AETHER Studio Project Export")
+            putExtra(Intent.EXTRA_SUBJECT, "AETHER Studio Project Export ($currentProjectName)")
             putExtra(Intent.EXTRA_TEXT, sb.toString())
         }
         startActivity(Intent.createChooser(send, "تصدير المشروع"))
@@ -739,9 +853,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyFontSize(sp: Float) {
         editorFontSp = sp
-        etCode.textSize = sp
-        tvLineNumbers.textSize = sp
+        codeEditor.setTextSize(sp)
         getSharedPreferences("aether_studio", MODE_PRIVATE).edit().putFloat("font_sp", sp).apply()
+        toast("حجم الخط: ${sp.toInt()}sp")
     }
 
     private fun showProjectsDialog() {
@@ -785,7 +899,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun emitCCode() {
         saveCurrentFile()
-        val code = etCode.text.toString()
+        val code = getCode()
         tvDebug.text = "جاري توليد كود C الأصلي..."
         switchPanel("debug")
         executor.execute {
@@ -799,8 +913,9 @@ class MainActivity : AppCompatActivity() {
     private fun showThemeDialog() {
         val names = arrayOf("AETHER الداكن (الافتراضي)", "Cyber Purple", "Nord Slate")
         AlertDialog.Builder(this)
-            .setTitle("اختر ثيم المحرر")
+            .setTitle("اختر ثيم Sora Editor")
             .setItems(names) { _, idx ->
+                themeIdx = idx
                 getSharedPreferences("aether_studio", MODE_PRIVATE).edit().putInt("theme_idx", idx).apply()
                 applySavedTheme(idx)
                 toast("تم تطبيق: ${names[idx]}")
@@ -809,24 +924,78 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applySavedTheme(idx: Int) {
+        SoraEditorHelper.applyTheme(codeEditor, idx)
         val bg = when (idx) {
             1 -> Color.parseColor("#0D0A1A")
             2 -> Color.parseColor("#0E1726")
             else -> Color.parseColor("#0A0F1A")
         }
-        panelEditor.setBackgroundColor(bg)
         panelOutput.setBackgroundColor(bg)
         panelDebug.setBackgroundColor(bg)
         panelProblems.setBackgroundColor(bg)
         panelInspector.setBackgroundColor(bg)
     }
 
-    private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun showSettingsDialog() {
+        val prefs = getSharedPreferences("aether_studio", MODE_PRIVATE)
+        val autoCheck = prefs.getBoolean("auto_update", true)
+        val items = arrayOf(
+            "التحقق والتحديث لآخر إصدار (GitHub)",
+            "التحقق التلقائي عند التشغيل: " + if (autoCheck) "مفعّل ✓" else "معطّل",
+            "التفاف الأسطر (Word Wrap): " + if (wordWrapEnabled) "مفعّل ✓" else "معطّل",
+            "أرقام الأسطر: " + if (lineNumbersEnabled) "مفعّل ✓" else "معطّل",
+            "إعداد / اختبار Termux Linux Bridge",
+            "فتح مستودع GitHub (AETHER1)"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("الإعدادات والتحديثات (v${GitHubUpdater.CURRENT_VERSION})")
+            .setItems(items) { _, idx ->
+                when (idx) {
+                    0 -> checkForUpdates(silent = false)
+                    1 -> {
+                        val next = !autoCheck
+                        prefs.edit().putBoolean("auto_update", next).apply()
+                        toast(if (next) "تم تفعيل التحديث التلقائي" else "تم تعطيل التحديث التلقائي")
+                    }
+                    2 -> toggleWordWrap()
+                    3 -> {
+                        lineNumbersEnabled = !lineNumbersEnabled
+                        codeEditor.isLineNumberEnabled = lineNumbersEnabled
+                        prefs.edit().putBoolean("line_numbers", lineNumbersEnabled).apply()
+                        toast(if (lineNumbersEnabled) "تم إظهار أرقام الأسطر" else "تم إخفاء أرقام الأسطر")
+                    }
+                    4 -> runInTermux()
+                    5 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${GitHubUpdater.REPO}")))
+                }
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        executor.shutdownNow()
+    private fun checkForUpdates(silent: Boolean) {
+        if (!silent) toast("جاري التحقق من أحدث إصدار على GitHub...")
+        executor.execute {
+            val info = GitHubUpdater.checkLatestRelease()
+            runOnUiThread {
+                if (info.error.isNotEmpty()) {
+                    if (!silent) toast(info.error)
+                } else if (info.hasUpdate) {
+                    AlertDialog.Builder(this)
+                        .setTitle("يتوفر تحديث جديد: ${info.latestTag}")
+                        .setMessage("إصدارك الحالي: v${GitHubUpdater.CURRENT_VERSION}\n\n${info.notes.ifBlank { "تحسينات جديدة للغة AETHER و AETHER Studio." }}")
+                        .setPositiveButton("تنزيل وتثبيت APK") { _, _ ->
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
+                        }
+                        .setNegativeButton("لاحقاً", null)
+                        .show()
+                } else if (!silent) {
+                    toast("أنت تستخدم أحدث إصدار بالفعل (v${GitHubUpdater.CURRENT_VERSION})")
+                }
+            }
+        }
+    }
+
+    private fun toast(msg: String) {
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 }

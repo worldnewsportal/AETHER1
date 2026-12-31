@@ -66,6 +66,16 @@
             android:textSize="20sp"
             android:background="?attr/selectableItemBackgroundBorderless" />
 
+        <TextView
+            android:id="@+id/btnOutline"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:text="☰"
+            android:textColor="@color/text_dim"
+            android:textSize="17sp"
+            android:background="?attr/selectableItemBackgroundBorderless" />
+
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
 
         <TextView
@@ -168,56 +178,63 @@
         android:layout_weight="1"
         android:background="@color/bg_deep">
 
-        <!-- 1. Code Editor Panel -->
-        <ScrollView
+        <!-- 1. Sora Code Editor Panel -->
+        <LinearLayout
             android:id="@+id/panelEditor"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:fillViewport="true">
+            android:orientation="vertical">
+
+            <io.github.rosemoe.sora.widget.CodeEditor
+                android:id="@+id/codeEditor"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="@color/bg_deep" />
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border" />
 
             <LinearLayout
+                android:id="@+id/statusBar"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingTop="10dp"
-                android:paddingBottom="16dp">
+                android:layout_height="24dp"
+                android:background="@color/bg_bar"
+                android:gravity="center_vertical"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp">
 
                 <TextView
-                    android:id="@+id/tvLineNumbers"
-                    android:layout_width="42dp"
+                    android:id="@+id/tvCursorPos"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:gravity="end"
-                    android:lineSpacingExtra="6dp"
-                    android:paddingEnd="10dp"
-                    android:text="1"
-                    android:textColor="@color/text_muted"
-                    android:textSize="14sp" />
+                    android:text="Ln 1, Col 1"
+                    android:textColor="@color/text_dim"
+                    android:textSize="11sp"
+                    android:fontFamily="monospace" />
 
-                <HorizontalScrollView
+                <TextView
+                    android:id="@+id/tvFileStats"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fillViewport="true"
-                    android:scrollbars="none">
+                    android:gravity="center"
+                    android:text="AETHER • UTF-8 • i64"
+                    android:textColor="@color/text_muted"
+                    android:textSize="10.5sp"
+                    android:fontFamily="monospace"
+                    android:ellipsize="end"
+                    android:maxLines="1" />
 
-                    <EditText
-                        android:id="@+id/etCode"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@null"
-                        android:fontFamily="monospace"
-                        android:gravity="top|start"
-                        android:inputType="textMultiLine|textNoSuggestions|textVisiblePassword"
-                        android:lineSpacingExtra="6dp"
-                        android:minWidth="600dp"
-                        android:paddingEnd="16dp"
-                        android:textColor="@color/text_primary"
-                        android:textCursorDrawable="@null"
-                        android:textSize="14sp" />
-                </HorizontalScrollView>
+                <TextView
+                    android:id="@+id/tvTermuxStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="● Termux"
+                    android:textColor="@color/teal"
+                    android:textSize="10.5sp"
+                    android:fontFamily="monospace" />
             </LinearLayout>
-        </ScrollView>
+        </LinearLayout>
 
         <!-- 2. Output Panel -->
         <LinearLayout
@@ -252,7 +269,7 @@
                     android:gravity="center"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
-                    android:text="تشغيل في Termux"
+                    android:text="Termux"
                     android:textColor="@color/sky"
                     android:textSize="12sp"
                     android:layout_marginEnd="8dp" />
@@ -444,46 +461,41 @@
 
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border" />
 
-    <!-- Live Autocomplete Bar -->
+    <!-- Scrollable Quick Symbol Accessory Bar -->
     <HorizontalScrollView
-        android:id="@+id/suggestScroll"
+        android:id="@+id/symbolScroll"
         android:layout_width="match_parent"
-        android:layout_height="34dp"
-        android:background="@color/bg_bar"
-        android:scrollbars="none"
-        android:visibility="gone">
+        android:layout_height="44dp"
+        android:background="@color/bg_panel"
+        android:scrollbars="none">
 
         <LinearLayout
-            android:id="@+id/suggestContainer"
+            android:id="@+id/symbolBar"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp" />
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
+
+            <TextView android:id="@+id/kUndo" style="@style/QuickKey" android:minWidth="42dp" android:text="↩" />
+            <TextView android:id="@+id/kRedo" style="@style/QuickKey" android:minWidth="42dp" android:text="↪" />
+            <TextView android:id="@+id/kTab" style="@style/QuickKey" android:minWidth="42dp" android:text="⇥" />
+            <TextView android:id="@+id/kColon" style="@style/QuickKey" android:minWidth="38dp" android:text=":" />
+            <TextView android:id="@+id/kParen" style="@style/QuickKey" android:minWidth="42dp" android:text="()" />
+            <TextView android:id="@+id/kQuote" style="@style/QuickKey" android:minWidth="42dp" android:text='""' />
+            <TextView android:id="@+id/kFStr" style="@style/QuickKey" android:minWidth="46dp" android:text='f""' />
+            <TextView android:id="@+id/kBracket" style="@style/QuickKey" android:minWidth="42dp" android:text="[]" />
+            <TextView android:id="@+id/kBrace" style="@style/QuickKey" android:minWidth="42dp" android:text="{}" />
+            <TextView android:id="@+id/kEq" style="@style/QuickKey" android:minWidth="38dp" android:text="=" />
+            <TextView android:id="@+id/kArrow" style="@style/QuickKey" android:minWidth="42dp" android:text="→" />
+            <TextView android:id="@+id/kFatArrow" style="@style/QuickKey" android:minWidth="42dp" android:text="=>" />
+            <TextView android:id="@+id/kHash" style="@style/QuickKey" android:minWidth="38dp" android:text="#" />
+            <TextView android:id="@+id/kUnder" style="@style/QuickKey" android:minWidth="38dp" android:text="_" />
+            <TextView android:id="@+id/kDot" style="@style/QuickKey" android:minWidth="36dp" android:text="." />
+            <TextView android:id="@+id/kComma" style="@style/QuickKey" android:minWidth="36dp" android:text="," />
+        </LinearLayout>
     </HorizontalScrollView>
-
-    <!-- Quick Symbol Accessory Bar -->
-    <LinearLayout
-        android:id="@+id/symbolBar"
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:background="@color/bg_panel"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="6dp"
-        android:paddingEnd="6dp">
-
-        <TextView android:id="@+id/kUndo" style="@style/QuickKey" android:text="↩" />
-        <TextView android:id="@+id/kRedo" style="@style/QuickKey" android:text="↪" />
-        <TextView android:id="@+id/kTab" style="@style/QuickKey" android:text="⇥" />
-        <TextView android:id="@+id/kColon" style="@style/QuickKey" android:text=":" />
-        <TextView android:id="@+id/kParen" style="@style/QuickKey" android:text="()" />
-        <TextView android:id="@+id/kQuote" style="@style/QuickKey" android:text='""' />
-        <TextView android:id="@+id/kBracket" style="@style/QuickKey" android:text="[]" />
-        <TextView android:id="@+id/kEq" style="@style/QuickKey" android:text="=" />
-        <TextView android:id="@+id/kArrow" style="@style/QuickKey" android:text="→" />
-    </LinearLayout>
 
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border" />
 

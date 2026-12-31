@@ -2284,6 +2284,87 @@ class VM {
             }
             return Value();
         });
+        // ---- First-class Result & Option builtins (v1.8.0) ----
+        reg("move", [](const std::vector<Value>& a, int line) -> Value {
+            if (a.size() != 1) throw RuntimeErr("move(value)", line);
+            return a[0];
+        });
+        reg("ok", [](const std::vector<Value>& a, int line) -> Value {
+            if (a.size() != 1) throw RuntimeErr("ok(value)", line);
+            auto m = std::make_shared<MapObj>();
+            m->set("_tag", Value(std::string("Ok")));
+            m->set("val", a[0]);
+            return Value(m);
+        });
+        reg("err", [](const std::vector<Value>& a, int line) -> Value {
+            if (a.size() != 1) throw RuntimeErr("err(message)", line);
+            auto m = std::make_shared<MapObj>();
+            m->set("_tag", Value(std::string("Err")));
+            m->set("val", a[0]);
+            return Value(m);
+        });
+        reg("some", [](const std::vector<Value>& a, int line) -> Value {
+            if (a.size() != 1) throw RuntimeErr("some(value)", line);
+            auto m = std::make_shared<MapObj>();
+            m->set("_tag", Value(std::string("Some")));
+            m->set("val", a[0]);
+            return Value(m);
+        });
+        reg("none_val", [](const std::vector<Value>& a, int line) -> Value {
+            if (!a.empty()) throw RuntimeErr("none_val()", line);
+            auto m = std::make_shared<MapObj>();
+            m->set("_tag", Value(std::string("None")));
+            return Value(m);
+        });
+        auto get_tag = [](const Value& v) -> std::string {
+            if (!v.is_map()) return "";
+            auto mp = std::get<MapPtr>(v.data);
+            int idx = mp->find("_tag");
+            if (idx < 0 || !mp->entries[idx].second.is_str()) return "";
+            return std::get<std::string>(mp->entries[idx].second.data);
+        };
+        reg("is_ok", [get_tag](const std::vector<Value>& a, int line) -> Value {
+            if (a.size() != 1) throw RuntimeErr("is_ok(res)", line);
+            return Value(get_tag(a[0]) == "Ok");
+        });
+        reg("is_err", [get_tag](const std::vector<Value>& a, int line) -> Value {
+            if (a.size() != 1) throw RuntimeErr("is_err(res)", line);
+            return Value(get_tag(a[0]) == "Err");
+        });
+        reg("is_some", [get_tag](const std::vector<Value>& a, int line) -> Value {
+            if (a.size() != 1) throw RuntimeErr("is_some(opt)", line);
+            return Value(get_tag(a[0]) == "Some");
+        });
+        reg("is_none", [get_tag](const std::vector<Value>& a, int line) -> Value {
+            if (a.size() != 1) throw RuntimeErr("is_none(opt)", line);
+            return Value(get_tag(a[0]) == "None");
+        });
+        reg("unwrap", [get_tag](const std::vector<Value>& a, int line) -> Value {
+            if (a.size() != 1) throw RuntimeErr("unwrap(res_or_opt)", line);
+            std::string tag = get_tag(a[0]);
+            if (tag == "Ok" || tag == "Some") {
+                auto mp = std::get<MapPtr>(a[0].data);
+                int idx = mp->find("val");
+                return idx >= 0 ? mp->entries[idx].second : Value();
+            }
+            if (tag == "Err") {
+                auto mp = std::get<MapPtr>(a[0].data);
+                int idx = mp->find("val");
+                std::string msg = (idx >= 0) ? format_value(mp->entries[idx].second, false) : "unknown error";
+                throw RuntimeErr("called unwrap() on Err: " + msg, line);
+            }
+            throw RuntimeErr("called unwrap() on None or non-Result value", line);
+        });
+        reg("unwrap_or", [get_tag](const std::vector<Value>& a, int line) -> Value {
+            if (a.size() != 2) throw RuntimeErr("unwrap_or(res_or_opt, default)", line);
+            std::string tag = get_tag(a[0]);
+            if (tag == "Ok" || tag == "Some") {
+                auto mp = std::get<MapPtr>(a[0].data);
+                int idx = mp->find("val");
+                return idx >= 0 ? mp->entries[idx].second : a[1];
+            }
+            return a[1];
+        });
         reg("lower", [](const std::vector<Value>& a, int line) -> Value {
             if (a.size() != 1 || !a[0].is_str()) throw RuntimeErr("lower(str)", line);
             std::string s = std::get<std::string>(a[0].data);
@@ -2696,7 +2777,7 @@ public:
 static const std::vector<std::string> BUILTIN_NAMES = {
     "print", "write", "input", "len", "push", "pop", "insert", "sum", "type_of",
     "int", "float", "str", "abs", "min", "max", "sqrt", "sin", "cos", "tan", "pow", "log", "floor", "ceil", "round",
-    "range", "rand_int", "map", "filter", "canvas", "clear", "fill_rect", "fill_circle", "draw_line", "draw_text", "present", "reverse", "sort", "split", "join", "replace", "upper", "lower", "read_file", "write_file", "append_file", "keys", "values", "has_key", "remove", "now_ms", "sleep", "json_stringify", "json_parse"
+    "range", "rand_int", "map", "filter", "canvas", "clear", "fill_rect", "fill_circle", "draw_line", "draw_text", "present", "reverse", "sort", "split", "join", "replace", "upper", "lower", "read_file", "write_file", "append_file", "keys", "values", "has_key", "remove", "now_ms", "sleep", "json_stringify", "json_parse", "ok", "err", "some", "none_val", "is_ok", "is_err", "is_some", "is_none", "unwrap", "unwrap_or", "move"
 };
 
 static void disassemble(const Bytecode& bc) {
@@ -2866,7 +2947,7 @@ static void emit_c_stmt(std::ostringstream& out, const StmtPtr& s, int indent) {
 
 static std::string emit_c_program(const Program& prog) {
     std::ostringstream out;
-    out << "/* Generated by AETHER 1.5.0 --emit-c */\n"
+    out << "/* Generated by AETHER 1.9.0 --emit-c */\n"
         << "#include <stdint.h>\n#include <stdio.h>\n#include <math.h>\n\n";
     g_emit_structs.clear();
     for (const auto& sd : prog.structs) {
@@ -3029,7 +3110,310 @@ static const char* tok_kind_name(TokKind k) {
     return "?";
 }
 
-static int run_source(const std::string& src, bool show_disasm, bool check_only = false, bool show_tokens = false, bool emit_c = false, const std::string& compile_out = "") {
+
+// ===================== Static Safety Analyzer (v1.8.0) =====================
+
+struct SafetyIssue {
+    bool is_error;
+    int line;
+    std::string msg;
+};
+
+class SafetyChecker {
+    struct Binding {
+        bool is_mut = false;
+        bool used = false;
+        bool moved = false;
+        std::string type = "unknown";
+        int line = 0;
+    };
+    std::vector<std::unordered_map<std::string, Binding>> scopes;
+    std::unordered_map<std::string, size_t> fn_arity;
+    std::unordered_map<std::string, std::unordered_set<std::string>> struct_fields;
+public:
+    std::vector<SafetyIssue> issues;
+
+    void push_scope() { scopes.emplace_back(); }
+    void pop_scope() {
+        for (const auto& [name, b] : scopes.back()) {
+            if (!b.used && !name.empty() && name[0] != '_' && name != "self") {
+                issues.push_back({false, b.line, "unused variable '" + name + "'"});
+            }
+        }
+        scopes.pop_back();
+    }
+    Binding* lookup(const std::string& name) {
+        for (int i = static_cast<int>(scopes.size()) - 1; i >= 0; --i) {
+            auto it = scopes[i].find(name);
+            if (it != scopes[i].end()) return &it->second;
+        }
+        return nullptr;
+    }
+
+    std::string infer_type(const ExprPtr& e) {
+        if (!e) return "unknown";
+        switch (e->kind) {
+            case Expr::IntLit: return "i64";
+            case Expr::FloatLit: return "f64";
+            case Expr::BoolLit: return "bool";
+            case Expr::StrLit:
+            case Expr::FStrLit: return "string";
+            case Expr::ListLit: return "list";
+            case Expr::MapLit: return "map";
+            case Expr::Lambda: return "fn";
+            case Expr::Ident: {
+                if (auto* b = lookup(e->sval)) return b->type;
+                return "unknown";
+            }
+            case Expr::Binary: {
+                if (e->op == "==" || e->op == "!=" || e->op == "<" || e->op == ">" ||
+                    e->op == "<=" || e->op == ">=" || e->op == "and" || e->op == "or") return "bool";
+                auto lt = infer_type(e->lhs);
+                auto rt = infer_type(e->rhs);
+                if (lt == "string" && rt == "string" && e->op == "+") return "string";
+                if (lt == "f64" || rt == "f64") return "f64";
+                if (lt == "i64" && rt == "i64") return "i64";
+                return "unknown";
+            }
+            case Expr::Call: {
+                if (e->lhs && e->lhs->kind == Expr::Ident) {
+                    const auto& n = e->lhs->sval;
+                    if (n == "ok" || n == "err" || n == "some" || n == "none_val") return "map";
+                    if (n == "is_ok" || n == "is_err" || n == "is_some" || n == "is_none") return "bool";
+                    if (n == "int" || n == "len") return "i64";
+                    if (n == "float" || n == "sqrt" || n == "sin" || n == "cos") return "f64";
+                    if (n == "str" || n == "upper" || n == "lower" || n == "type_of") return "string";
+                }
+                return "unknown";
+            }
+            default: return "unknown";
+        }
+    }
+
+    void check_expr(const ExprPtr& e) {
+        if (!e) return;
+        switch (e->kind) {
+            case Expr::Ident: {
+                if (auto* b = lookup(e->sval)) {
+                    b->used = true;
+                    if (b->moved) {
+                        issues.push_back({
+                            true, e->line,
+                            "use of moved value '" + e->sval + "'"
+                        });
+                    }
+                }
+                break;
+            }
+            case Expr::Unary:
+                check_expr(e->lhs);
+                break;
+            case Expr::Binary: {
+                check_expr(e->lhs);
+                check_expr(e->rhs);
+                auto lt = infer_type(e->lhs);
+                auto rt = infer_type(e->rhs);
+                if (e->op == "-" || e->op == "*" || e->op == "/" || e->op == "%") {
+                    if (lt == "string" || rt == "string" || lt == "bool" || rt == "bool") {
+                        issues.push_back({
+                            true, e->line,
+                            "invalid operator '" + e->op + "' for types '" + lt + "' and '" + rt + "'"
+                        });
+                    }
+                }
+                break;
+            }
+            case Expr::Range:
+            case Expr::Index:
+                check_expr(e->lhs);
+                check_expr(e->rhs);
+                break;
+            case Expr::Field:
+                check_expr(e->lhs);
+                break;
+            case Expr::ListLit:
+                for (const auto& item : e->list) check_expr(item);
+                break;
+            case Expr::MapLit:
+                for (const auto& [k, v] : e->map_entries) {
+                    check_expr(k);
+                    check_expr(v);
+                }
+                break;
+            case Expr::FStrLit:
+                for (const auto& fe : e->fstr_exprs) check_expr(fe);
+                break;
+            case Expr::Lambda: {
+                push_scope();
+                for (const auto& p : e->params) scopes.back()[p] = {false, true, false, "unknown", e->line};
+                check_expr(e->body);
+                pop_scope();
+                break;
+            }
+            case Expr::Call: {
+                if (e->lhs && e->lhs->kind == Expr::Ident) {
+                    const auto& fname = e->lhs->sval;
+                    if (fname == "move" && e->args.size() == 1 && e->args[0] && e->args[0]->kind == Expr::Ident) {
+                        if (auto* b = lookup(e->args[0]->sval)) {
+                            b->used = true;
+                            if (b->moved) {
+                                issues.push_back({true, e->line, "value '" + e->args[0]->sval + "' was already moved"});
+                            }
+                            b->moved = true;
+                        }
+                        break;
+                    }
+                    auto it = fn_arity.find(fname);
+                    if (it != fn_arity.end() && it->second != e->args.size()) {
+                        issues.push_back({
+                            true, e->line,
+                            "function '" + fname + "' expects " + std::to_string(it->second) +
+                            " arg(s), got " + std::to_string(e->args.size())
+                        });
+                    }
+                }
+                check_expr(e->lhs);
+                for (const auto& a : e->args) check_expr(a);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    void check_block(const std::vector<StmtPtr>& stmts) {
+        bool terminated = false;
+        for (const auto& s : stmts) {
+            if (terminated) {
+                issues.push_back({false, s->line, "unreachable statement after control-flow exit"});
+                break;
+            }
+            check_stmt(s);
+            if (s->kind == Stmt::Return || s->kind == Stmt::Break || s->kind == Stmt::Continue) {
+                terminated = true;
+            }
+        }
+    }
+
+    void check_stmt(const StmtPtr& s) {
+        if (!s) return;
+        switch (s->kind) {
+            case Stmt::Let: {
+                check_expr(s->value);
+                std::string t = infer_type(s->value);
+                scopes.back()[s->name] = {false, false, false, t, s->line};
+                break;
+            }
+            case Stmt::Var: {
+                check_expr(s->value);
+                std::string t = infer_type(s->value);
+                scopes.back()[s->name] = {true, false, false, t, s->line};
+                break;
+            }
+            case Stmt::Assign: {
+                std::string rhs_t = infer_type(s->value);
+                if (s->target && s->target->kind == Expr::Ident) {
+                    if (auto* b = lookup(s->target->sval)) {
+                        b->used = true;
+                        if (!b->is_mut) {
+                            issues.push_back({
+                                true, s->line,
+                                "cannot assign to immutable 'let' variable '" + s->target->sval +
+                                "' (use 'var' for mutable binding)"
+                            });
+                        } else if (s->op == "=" && b->type != "unknown" && rhs_t != "unknown" && b->type != rhs_t) {
+                            issues.push_back({
+                                true, s->line,
+                                "type mismatch: variable '" + s->target->sval + "' has type '" +
+                                b->type + "', cannot assign '" + rhs_t + "'"
+                            });
+                        }
+                        if (s->op == "=") b->moved = false;
+                    }
+                }
+                check_expr(s->target);
+                check_expr(s->value);
+                break;
+            }
+            case Stmt::ExprStmt:
+            case Stmt::Return:
+                check_expr(s->value);
+                break;
+            case Stmt::If:
+                for (const auto& [cond, body] : s->branches) {
+                    check_expr(cond);
+                    push_scope();
+                    check_block(body);
+                    pop_scope();
+                }
+                if (!s->else_body.empty()) {
+                    push_scope();
+                    check_block(s->else_body);
+                    pop_scope();
+                }
+                break;
+            case Stmt::While:
+                check_expr(s->value);
+                push_scope();
+                check_block(s->body);
+                pop_scope();
+                break;
+            case Stmt::For:
+                check_expr(s->value);
+                push_scope();
+                scopes.back()[s->name] = {false, true, false, "unknown", s->line};
+                check_block(s->body);
+                pop_scope();
+                break;
+            case Stmt::Match:
+                check_expr(s->value);
+                for (const auto& arm : s->arms) {
+                    push_scope();
+                    for (const auto& bname : arm.binds) scopes.back()[bname] = {false, true, false, "unknown", arm.line};
+                    check_block(arm.body);
+                    pop_scope();
+                }
+                break;
+            case Stmt::FnDef:
+                if (s->fn_decl) {
+                    fn_arity[s->fn_decl->name] = s->fn_decl->params.size();
+                    push_scope();
+                    for (const auto& p : s->fn_decl->params) scopes.back()[p] = {false, true, false, "unknown", s->fn_decl->line};
+                    check_block(s->fn_decl->body);
+                    pop_scope();
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    int analyze(const Program& prog) {
+        for (const auto& st : prog.structs) {
+            for (const auto& fld : st.fields) struct_fields[st.name].insert(fld);
+        }
+        for (const auto& f : prog.functions) {
+            fn_arity[f->name] = f->params.size();
+        }
+        push_scope();
+        for (const auto& st : prog.top_stmts) check_stmt(st);
+        for (const auto& f : prog.functions) {
+            push_scope();
+            for (const auto& p : f->params) scopes.back()[p] = {false, true, false, "unknown", f->line};
+            check_block(f->body);
+            pop_scope();
+        }
+        pop_scope();
+
+        int errors = 0;
+        for (const auto& iss : issues) {
+            if (iss.is_error) errors++;
+        }
+        return errors;
+    }
+};
+
+static int run_source(const std::string& src, bool show_disasm, bool check_only = false, bool show_tokens = false, bool emit_c = false, const std::string& compile_out = "", bool safety_only = false, const std::string& native_out = "") {
     try {
         auto tokens = lex(src);
         if (show_tokens) {
@@ -3043,6 +3427,38 @@ static int run_source(const std::string& src, bool show_disasm, bool check_only 
         std::unordered_set<std::string> visited;
         load_imports(prog, g_base_dir, visited);
         if (emit_c) { std::cout << emit_c_program(prog); return 0; }
+        if (!native_out.empty()) {
+            std::string tmp_c = native_out + ".tmp.c";
+            {
+                std::ofstream out(tmp_c);
+                if (!out) throw RuntimeErr("cannot write temp C file: " + tmp_c);
+                out << emit_c_program(prog);
+            }
+            std::string cmd = "gcc -O3 -w \"" + tmp_c + "\" -o \"" + native_out + "\" -lm";
+            int rc = std::system(cmd.c_str());
+            if (rc != 0) {
+                cmd = "clang -O3 -w \"" + tmp_c + "\" -o \"" + native_out + "\" -lm";
+                rc = std::system(cmd.c_str());
+            }
+            std::remove(tmp_c.c_str());
+            if (rc != 0) {
+                std::cerr << "Native build failed (requires gcc or clang).\n";
+                return 1;
+            }
+            std::cout << "Built native binary (-O3): " << native_out << "\n";
+            return 0;
+        }
+        if (safety_only) {
+            SafetyChecker sc;
+            int errs = sc.analyze(prog);
+            int warns = static_cast<int>(sc.issues.size()) - errs;
+            for (const auto& iss : sc.issues) {
+                std::cerr << (iss.is_error ? "Safety error" : "Warning")
+                          << " (line " << iss.line << "): " << iss.msg << "\n";
+            }
+            std::cout << "Safety check: " << errs << " error(s), " << warns << " warning(s)\n";
+            return errs > 0 ? 1 : 0;
+        }
         Compiler comp;
         auto bc = comp.compile(prog, BUILTIN_NAMES);
         if (!compile_out.empty()) { save_bytecode(bc, compile_out); std::cout << "Compiled bytecode to " << compile_out << "\n"; return 0; }
@@ -3071,6 +3487,8 @@ int main(int argc, char** argv) {
     bool show_tokens = false;
     bool emit_c = false;
     bool run_bc = false;
+    bool safety_only = false;
+    std::string native_out;
     std::string compile_out;
     std::string inline_code;
     std::string filename;
@@ -3085,16 +3503,21 @@ int main(int argc, char** argv) {
             show_tokens = true;
         } else if (arg == "--emit-c") {
             emit_c = true;
+        } else if (arg == "--safety") {
+            safety_only = true;
+        } else if (arg == "--build-native") {
+            native_out = "aether_app";
         } else if (arg == "--compile") {
             compile_out = "out.aeb";
         } else if (arg == "-o" && i + 1 < argc) {
-            compile_out = argv[++i];
+            if (!native_out.empty()) native_out = argv[++i];
+            else compile_out = argv[++i];
         } else if (arg == "--run-bc") {
             run_bc = true;
         } else if ((arg == "-c" || arg == "--code") && i + 1 < argc) {
             inline_code = argv[++i];
         } else if (arg == "-v" || arg == "--version") {
-            std::cout << "AETHER 1.5.0 (C++20 Standalone Bytecode VM)\n";
+            std::cout << "AETHER 1.9.0 (C++20 Static-Safe Native Compiler & Bytecode VM)\n";
             return 0;
         } else if (arg == "-h" || arg == "--help") {
             std::cout << "AETHER Standalone Runtime & Bytecode VM (C++20)\n"
@@ -3104,6 +3527,8 @@ int main(int argc, char** argv) {
                       << "  aether --disasm <file.ae> Show compiled bytecode\n"
                       << "  aether --check <file.ae>  Check syntax without running\n"
                       << "  aether --tokens <file.ae> Dump lexer tokens\n"
+                      << "  aether --safety <file.ae> Run static immutability/arity/dead-code checker\n"
+                      << "  aether --build-native <file.ae> [-o bin] Compile to -O3 native executable\n"
                       << "  aether --emit-c <file.ae> Emit standalone native C code\n"
                       << "  aether --compile <file.ae> [-o out.aeb] Save bytecode cache\n"
                       << "  aether --run-bc <out.aeb> Run precompiled bytecode\n"
@@ -3116,7 +3541,7 @@ int main(int argc, char** argv) {
     }
 
     if (!inline_code.empty()) {
-        return aether::run_source(inline_code, show_disasm, check_only, show_tokens, emit_c);
+        return aether::run_source(inline_code, show_disasm, check_only, show_tokens, emit_c, "", safety_only, native_out);
     }
     if (!filename.empty()) {
         if (run_bc) {
@@ -3139,7 +3564,7 @@ int main(int argc, char** argv) {
         }
         std::ostringstream oss;
         oss << f.rdbuf();
-        return aether::run_source(oss.str(), show_disasm, check_only, show_tokens, emit_c, compile_out);
+        return aether::run_source(oss.str(), show_disasm, check_only, show_tokens, emit_c, compile_out, safety_only, native_out);
     }
 
     // Interactive REPL

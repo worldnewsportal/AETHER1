@@ -1,0 +1,7 @@
+let data = [1, 2, 3]
+let owned = move(data)
+print("owned:", owned)
+
+var count = 0
+count = count + 1
+print("count:", count)

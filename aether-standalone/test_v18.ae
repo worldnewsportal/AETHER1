@@ -1,0 +1,17 @@
+fn safe_div(a: i64, b: i64) -> Map:
+    if b == 0:
+        return err("division by zero")
+    return ok(a / b)
+
+let r1 = safe_div(20, 4)
+print("is_ok(r1):", is_ok(r1))
+print("unwrap(r1):", unwrap(r1))
+
+let r2 = safe_div(10, 0)
+print("is_err(r2):", is_err(r2))
+print("unwrap_or(r2, -1):", unwrap_or(r2, -1))
+
+let o1 = some(42)
+let o2 = none_val()
+print("some:", is_some(o1), unwrap(o1))
+print("none:", is_none(o2), unwrap_or(o2, 99))

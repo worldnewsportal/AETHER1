@@ -1,0 +1,129 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "AETHER",
+  "scopeName": "source.aether",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#constants" },
+    { "include": "#functions" },
+    { "include": "#builtins" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.aether",
+          "match": "#.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.fstring.aether",
+          "begin": "f\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.aether", "match": "\\\\." },
+            { "name": "variable.other.interpolation.aether", "match": "\\{[^}]*\\}" }
+          ]
+        },
+        {
+          "name": "string.quoted.double.aether",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.aether", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.aether",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            { "name": "constant.character.escape.aether", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.aether",
+          "match": "\\b[0-9]+(\\.[0-9]+)?\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.aether",
+          "match": "\\b(if|elif|else|while|for|in|return|match|break|continue|pass|import)\\b"
+        },
+        {
+          "name": "keyword.declaration.aether",
+          "match": "\\b(fn|let|var|struct|enum|trait|impl)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.aether",
+          "match": "\\b(and|or|not)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "support.type.aether",
+          "match": "\\b(i64|f64|bool|string|List|Map|void)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.aether",
+          "match": "\\b(true|false|null|none)\\b"
+        }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.aether" },
+            "2": { "name": "entity.name.function.aether" }
+          }
+        },
+        {
+          "match": "\\b(struct|enum|trait)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.aether" },
+            "2": { "name": "entity.name.type.aether" }
+          }
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.aether",
+          "match": "\\b(print|write|input|len|push|pop|insert|sum|type_of|int|float|str|abs|min|max|sqrt|sin|cos|tan|pow|log|floor|ceil|round|range|rand_int|map|filter|reverse|sort|split|join|replace|upper|lower|keys|values|has_key|remove|read_file|write_file|append_file|now_ms|sleep|json_stringify|json_parse|canvas|clear|fill_rect|fill_circle|draw_line|draw_text|present|ok|err|some|none_val|is_ok|is_err|is_some|is_none|unwrap|unwrap_or|move)\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.aether",
+          "match": "(->|=>|\\.\\.|==|!=|<=|>=|\\+=|-=|\\*=|/=|[=+\\-*/%<>])"
+        }
+      ]
+    }
+  }
+}

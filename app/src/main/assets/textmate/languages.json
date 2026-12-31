@@ -1,0 +1,10 @@
+{
+  "languages": [
+    {
+      "grammar": "textmate/aether/syntaxes/aether.tmLanguage.json",
+      "name": "aether",
+      "scopeName": "source.aether",
+      "languageConfiguration": "textmate/aether/language-configuration.json"
+    }
+  ]
+}

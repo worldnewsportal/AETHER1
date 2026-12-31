@@ -1,0 +1,30 @@
+{
+  "name": "Cyber Purple",
+  "type": "dark",
+  "colors": {
+    "editor.background": "#0D0A1A",
+    "editor.foreground": "#EDE9FE",
+    "editorLineNumber.foreground": "#5B4B8A",
+    "editorLineNumber.activeForeground": "#C084FC",
+    "editor.lineHighlightBackground": "#1A1330",
+    "editor.selectionBackground": "#3B2667",
+    "editorCursor.foreground": "#C084FC",
+    "editorIndentGuide.background": "#251B42",
+    "editorBracketMatch.border": "#C084FC"
+  },
+  "tokenColors": [
+    { "scope": "comment", "settings": { "foreground": "#7C6FA6", "fontStyle": "italic" } },
+    { "scope": "string", "settings": { "foreground": "#5EEAD4" } },
+    { "scope": "variable.other.interpolation", "settings": { "foreground": "#FCD34D" } },
+    { "scope": "constant.character.escape", "settings": { "foreground": "#FB923C" } },
+    { "scope": "constant.numeric", "settings": { "foreground": "#FCD34D" } },
+    { "scope": "constant.language", "settings": { "foreground": "#F472B6", "fontStyle": "bold" } },
+    { "scope": "keyword.control", "settings": { "foreground": "#C084FC", "fontStyle": "bold" } },
+    { "scope": "keyword.declaration", "settings": { "foreground": "#E879F9", "fontStyle": "bold" } },
+    { "scope": "keyword.operator", "settings": { "foreground": "#A78BFA" } },
+    { "scope": "support.type", "settings": { "foreground": "#67E8F9" } },
+    { "scope": "entity.name.function", "settings": { "foreground": "#818CF8", "fontStyle": "bold" } },
+    { "scope": "entity.name.type", "settings": { "foreground": "#67E8F9", "fontStyle": "bold" } },
+    { "scope": "support.function.builtin", "settings": { "foreground": "#FB7185" } }
+  ]
+}
