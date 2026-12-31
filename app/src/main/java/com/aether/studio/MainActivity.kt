@@ -181,9 +181,7 @@ class MainActivity : AppCompatActivity() {
         renderTabs()
     }
 
-    private fun applyFontSize(editorFontSp)
-        applySavedTheme(prefs.getInt("theme_idx", 0))
-        setupEditor() {
+    private fun setupEditor() {
         etCode.addTextChangedListener(object : TextWatcher {
             private var insertedNewlineAt = -1
             private var autoIndentStr = ""
@@ -762,7 +760,7 @@ class MainActivity : AppCompatActivity() {
                     .setTitle("إنشاء مشروع جديد")
                     .setView(input)
                     .setPositiveButton("إنشاء") { _, _ ->
-                        val name = input.text.toString().trim().replace(Regex("[^a-zA-Z0-9_\-]"), "_")
+                        val name = input.text.toString().trim().replace(Regex("[^a-zA-Z0-9_-]"), "_")
                         if (name.isNotEmpty()) {
                             saveCurrentFile()
                             switchProject(name)
